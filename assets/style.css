@@ -678,7 +678,8 @@ small,
 
 .cloud {
     display: flex;
-    gap: 12px 20px;
+    flex-direction: row;
+    gap: 4px 8px;
     align-content: center;
     align-items: center;
     justify-content: center;
@@ -687,10 +688,76 @@ small,
 }
 
 .cloud span {
-    font-weight: 700;
-    line-height: 1.05;
+    font: 700 var(--word-size) / 1.1 Arial, sans-serif;
     overflow-wrap: anywhere;
     max-width: 100%
+}
+
+.viz.cloud-packed {
+    display: block;
+    position: relative;
+    container-type: inline-size;
+    width: min(100%, var(--cloud-width) * 1.25);
+    aspect-ratio: var(--cloud-ratio);
+    min-height: 0;
+    margin-inline: auto
+}
+
+.cloud-packed span {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    font-size: var(--packed-size);
+    white-space: nowrap
+}
+
+.masked-word {
+    height: .85em;
+    border-radius: .24em
+}
+
+@media (max-width: 650px) {
+    .viz.cloud-packed {
+        display: flex;
+        width: 100%;
+        aspect-ratio: auto
+    }
+
+    .cloud-packed span {
+        position: static;
+        transform: none;
+        font-size: max(14px, var(--packed-size));
+        white-space: normal;
+        text-align: center
+    }
+}
+
+.masked-line,
+.masked-responses span {
+    display: block;
+    background: color-mix(in srgb, currentColor 32%, transparent);
+    border-radius: 6px
+}
+
+.masked-line {
+    width: 75%;
+    height: .85em;
+    margin-block: .3em
+}
+
+.masked-line + .masked-line {
+    margin-top: 1em
+}
+
+.viz.masked-responses {
+    flex-flow: row wrap;
+    align-content: center;
+    gap: 7px;
+    min-height: 100px
+}
+
+.masked-responses span {
+    width: 24px;
+    height: 12px
 }
 
 .cards {
@@ -1120,12 +1187,8 @@ small,
     color: var(--primary-contrast)
 }
 
-.stage .viz {
+.stage .viz:not(.cloud-packed, .masked-responses) {
     min-height: 340px
-}
-
-.stage .cloud {
-    min-height: 320px
 }
 
 .stage .bartrack {

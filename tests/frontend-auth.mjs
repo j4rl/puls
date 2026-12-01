@@ -83,6 +83,7 @@ async function assertCreator(page){
  await page.locator('.preview-open').click();
  assert.equal(await page.locator('#preview-title').textContent(),'En inloggad användares fråga');
  assert.equal(await page.locator('#preview-chart').isVisible(),true);
+ await page.getByRole('button',{name:'Stäng förhandsvisning'}).click();
 }
 
 async function fillCredentials(page){

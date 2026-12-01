@@ -48,8 +48,62 @@ export function grouped(question,answers){
  const counts=new Map();answers.forEach(v=>{const key=String(v).trim().normalize('NFC').toLocaleLowerCase('sv');counts.set(key,(counts.get(key)||0)+1)});
  return [...counts].map(([label,count])=>({label,count})).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label,'sv'));
 }
-export function renderChart(q,answers,{forPrint=false}={}){
+function renderWordCloud(data,max,forPrint,masked){
+ const context=forPrint?null:globalThis.document?.createElement('canvas').getContext('2d');
+ const words=data.slice(0,80).map(({label,count},i)=>{
+  const size=Math.round(16+46*count/max);
+  const color=palette[i%palette.length];
+  const html=masked
+   ?`<span class="masked-word" style="--word-size:${size}px;background:${color}`
+   :`<span title="${escapeHTML(label)}: ${count} svar" style="--word-size:${size}px;color:${color}`;
+  return {label,size,html};
+ });
+ if(!context)return `<div class="viz cloud">${words.map(({label,html})=>masked
+  ?`${html};width:${Math.min(14,[...label].length*.6)}em"></span>`
+  :`${html}">${escapeHTML(label)}</span>`).join('')}</div>`;
+
+ const placed=[];
+ for(const {label,size,html} of words){
+  context.font=`700 ${size}px Arial`;
+  const measured=context.measureText(label).width;
+  const fontSize=size*Math.min(1,280/Math.max(1,measured));
+  const width=measured*fontSize/size+8;
+  const height=fontSize*1.1+4;
+  // Search from the center out, with roughly even spacing between candidates.
+  let angle=0,x,y;
+  do{
+   const radius=4*angle;
+   x=radius*Math.cos(angle)-width/2;
+   y=radius*Math.sin(angle)*.72-height/2;
+   angle+=5/Math.max(5,radius);
+  }while(placed.some(word=>x<word.x+word.width&&x+width>word.x&&y<word.y+word.height&&y+height>word.y));
+  placed.push({label,html,fontSize,x,y,width,height});
+ }
+ const left=Math.min(...placed.map(word=>word.x)),top=Math.min(...placed.map(word=>word.y));
+ const width=Math.max(...placed.map(word=>word.x+word.width))-left;
+ const height=Math.max(...placed.map(word=>word.y+word.height))-top;
+ return `<div class="viz cloud cloud-packed" style="--cloud-width:${width}px;--cloud-ratio:${width}/${height}">${placed.map(word=>
+  `${word.html};--packed-size:${100*word.fontSize/width}cqi;left:${100*(word.x-left+word.width/2)/width}%;top:${100*(word.y-top+word.height/2)/height}%${masked?`;width:${(word.width-8)/word.fontSize}em`:''}">${masked?'':escapeHTML(word.label)}</span>`
+ ).join('')}</div>`;
+}
+function renderMaskedChart(q,answers){
+ let chart;
+ if(q.view==='cloud'){
+  const data=grouped(q,answers);
+  chart=renderWordCloud(data,data[0].count,false,true);
+ }else if(q.view==='cards'){
+  const isCard=q.kind==='card';
+  const line='<span class="masked-line"></span>';
+  const card=isCard?`<article class="quote response-card">${line.repeat(q.options.length)}</article>`:`<div class="quote">${line}</div>`;
+  chart=`<div class="viz cards${isCard?' response-cards':''}">${card.repeat(Math.min(200,answers.length))}</div>`;
+ }else{
+  chart=`<div class="viz masked-responses">${'<span></span>'.repeat(Math.min(80,answers.length))}</div>`;
+ }
+ return `${livePulse(answers.length)}<p class="small muted">Resultatet är dolt.</p><div aria-hidden="true">${chart}</div>`;
+}
+export function renderChart(q,answers,{forPrint=false,masked=false}={}){
  if(!answers.length)return '<div class="liveempty">Inga svar ännu.<br><small>Dela koden och låt de första tankarna komma in.</small></div>';
+ if(masked&&!forPrint)return renderMaskedChart(q,answers);
  const e=escapeHTML,data=grouped(q,answers),max=Math.max(1,...data.map(d=>d.count));
  const percent=v=>Math.round(v/answers.length*100);
  const accessible=`${forPrint?'<section class="datadetails"><h2>Siffrorna bakom diagrammet</h2>':'<details class="datadetails"><summary>Visa siffrorna</summary>'}<ul>${data.map(d=>`<li>${e(d.label)}: ${d.count}${['choice','yesno','check','number'].includes(q.kind)?` (${percent(d.count)} %)`:''}</li>`).join('')}</ul>${q.kind==='number'?'<small>Intervall inkluderar undre gränsen. Det sista inkluderar även max.</small>':''}${forPrint?'</section>':'</details>'}`;
@@ -66,7 +120,7 @@ export function renderChart(q,answers,{forPrint=false}={}){
     return `${pulse}<div class="viz ranking-race">${data.map((item,i)=>{const percentValue=Math.round((maxRank-item.count+1)/maxRank*100);return `<div class="baritem"><div class="barlabel"><span>${e(item.label)}</span><b>${number(item.count||0)} plats</b></div><div class="bartrack" aria-hidden="true"><div class="barfill" style="background:${palette[i%palette.length]};width:${percentValue}%"></div></div></div>`}).join('')}</div><p class="small">Genomsnittlig placering. Lägre placering är bättre.</p>${forPrint?accessible:''}`;
  }
  if(q.view==='cards')return `${pulse}<div class="viz cards">${answers.slice(forPrint?0:-200).reverse().map(v=>`<div class="quote">${e(v)}</div>`).join('')}</div>${textClusters(q,answers)}${!forPrint&&answers.length>200?'<p class="small">De 200 senaste svaren visas.</p>':''}`;
- if(q.view==='cloud')return `${pulse}<div class="viz cloud">${data.slice(0,80).map((d,i)=>`<span style="font-size:${Math.round(20+40*d.count/max)}px;color:${palette[i%palette.length]}" title="${e(d.label)}: ${d.count} svar">${e(d.label)}</span>`).join('')}</div>${textClusters(q,answers)}${data.length>80?'<p class="small">De 80 vanligaste orden visas.</p>':''}${accessible}`;
+ if(q.view==='cloud')return `${pulse}${renderWordCloud(data,max,forPrint,false)}${textClusters(q,answers)}${data.length>80?'<p class="small">De 80 vanligaste orden visas.</p>':''}${accessible}`;
  if(q.view==='thermo'){
   const mean=answers.reduce((a,b)=>a+b,0)/answers.length;
   const formattedMean=new Intl.NumberFormat('sv-SE',{maximumSignificantDigits:6}).format(mean);

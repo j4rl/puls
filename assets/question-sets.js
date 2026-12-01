@@ -57,7 +57,8 @@ export function joinQuestionSet({app,api,code,initial,isStopped}){
     if(q.kind==='card')value=readCardAnswer(q,form);
     else if(q.kind==='check')value=[...form.querySelectorAll('input:checked')].map(input=>q.options[Number(input.value)]);
   else if(['choice','yesno'].includes(q.kind))value=q.options[Number(new FormData(form).get('answer'))];
-    else if(['number','scale'].includes(q.kind))value=form.elements.answer.valueAsNumber;
+    else if(q.kind==='number')value=form.elements.answer.valueAsNumber;
+    else if(q.kind==='scale')value=Number(form.elements.answer.value);
     else if(q.kind==='ranking')value=[...form.querySelectorAll('[data-rank-value]')].map(item=>item.dataset.rankValue);
     else if(q.kind==='matrix')value=Object.fromEntries(q.options.rows.map((row,i)=>[row,q.options.columns[Number(form.elements[`matrix-${i}`].value)]]));
   else value=form.elements.answer.value.trim();
@@ -88,12 +89,15 @@ export function joinQuestionSet({app,api,code,initial,isStopped}){
 
 export async function liveQuestionSet({app,api,code,initial,settings,isStopped}){
  let state=initial,selectedId=initial.question.id,answers=initial.answers.map(a=>a.value),lastId=initial.answers.at(-1)?.id||0;
- let hidden=false,busy=false,ended=false,revision=0,loading=false;
+ const revealedQuestions=new Set();
+ let busy=false,ended=false,revision=0,loading=false;
  const inactive=()=>ended||isStopped();
  const base=new URL(settings.baseUrl||'./',location.href);base.search='';base.hash='';
  const joinUrl=new URL(base);joinUrl.search=new URLSearchParams({join:code});
- app.innerHTML=`<div class="pagehead"><div><a class="textbutton" href="./">← Dina frågor</a><h1>${e(state.set.title)}</h1><p class="muted">${state.set.total} frågor · ${state.set.progression==='host'?'Du öppnar nästa fråga för alla deltagare':'Deltagarna går vidare automatiskt efter varje svar'}</p></div></div><div id="live-error"></div><section class="panel set-host-controls"><p id="set-live-status" role="status"></p><div class="row"><button type="button" class="btn" id="pause"></button><button type="button" class="btn primary" id="set-next"${state.set.progression==='automatic'?' hidden':''}>Öppna nästa fråga →</button></div></section><div class="livegrid"><div><label class="field"><span>Visa resultat för fråga</span><select id="set-result-question"></select></label><p class="small muted">Valet ändrar bara resultatvyn, inte frågan som deltagarna ser.</p><section class="stage" id="stage"><div class="row" style="justify-content:space-between"><span id="set-result-position" class="eyebrow"></span><span id="response-count" role="status" aria-live="polite"></span></div><h1></h1><div id="live-chart"></div><div class="stage-navigation" aria-label="Navigera mellan frågor"><button class="btn" id="stage-prev-question" type="button">← Föregående</button><button class="btn" id="stage-next-question" type="button">Nästa →</button><button class="btn primary" id="stage-advance-question" type="button" hidden>Öppna nästa fråga →</button></div><div class="previewfooter"><span>${e(state.set.title)}</span><span>Kod <strong>${e(code)}</strong></span></div><button class="btn exit-fullscreen" type="button" hidden>Avsluta helskärm</button></section><div class="livetools"><label class="sr-only" for="live-view">Resultatvy</label><select id="live-view"></select><button class="btn" id="hide-results" type="button" aria-pressed="false">Dölj resultat</button><button class="btn" id="fullscreen" type="button">⛶ Helskärm</button><button class="btn" id="print-results-button" type="button" aria-describedby="print-results-help">Skriv ut / spara PDF</button></div><p class="small muted" id="print-results-help">Skriver ut den valda frågans resultat, även om det är dolt. Välj Spara som PDF i utskriftsdialogen.</p></div><aside class="panel joinaside"><span class="eyebrow">Samma kod för hela setet</span><h2>Skanna & svara</h2><canvas id="qr" aria-label="QR-kod till frågesetet" role="img"></canvas><p>Deltagarkod</p><div class="bigcode">${e(code.slice(0,3))} ${e(code.slice(3))}</div><p>${e(base.host+base.pathname)}</p><button class="btn primary" id="copy-link" type="button">Kopiera deltagarlänk</button><a class="btn" href="${e(joinUrl.href)}" target="_blank" rel="noopener">Öppna deltagarvyn ↗</a><p id="copy-feedback" class="small muted" role="status"></p><p>Deltagarna behåller samma länk genom hela frågesetet.</p></aside></div>`;
+ app.innerHTML=`<div class="pagehead"><div><a class="textbutton" href="./">← Dina frågor</a><h1>${e(state.set.title)}</h1><p class="muted">${state.set.total} frågor · ${state.set.progression==='host'?'Du öppnar nästa fråga för alla deltagare':'Deltagarna går vidare automatiskt efter varje svar'}</p></div></div><div id="live-error"></div><section class="panel set-host-controls"><p id="set-live-status" role="status"></p><div class="row"><button type="button" class="btn" id="pause"></button><button type="button" class="btn primary" id="set-next"${state.set.progression==='automatic'?' hidden':''}>Öppna nästa fråga →</button></div></section><div class="livegrid"><div><label class="field"><span>Visa resultat för fråga</span><select id="set-result-question"></select></label><p class="small muted">Valet ändrar bara resultatvyn, inte frågan som deltagarna ser.</p><section class="stage" id="stage"><div class="row" style="justify-content:space-between"><span id="set-result-position" class="eyebrow"></span><span id="response-count" role="status" aria-live="polite"></span><button class="btn" id="hide-results" type="button" aria-pressed="true">Visa resultat</button></div><h1></h1><div id="live-chart"></div><div class="stage-navigation" aria-label="Navigera mellan frågor"><button class="btn" id="stage-prev-question" type="button">← Föregående</button><button class="btn" id="stage-next-question" type="button">Nästa →</button><button class="btn primary" id="stage-advance-question" type="button" hidden>Öppna nästa fråga →</button></div><div class="previewfooter"><span>${e(state.set.title)}</span><span>Kod <strong>${e(code)}</strong></span></div><button class="btn exit-fullscreen" type="button" hidden>Avsluta helskärm</button></section><div class="livetools"><label class="sr-only" for="live-view">Resultatvy</label><select id="live-view"></select><button class="btn" id="fullscreen" type="button">⛶ Helskärm</button><button class="btn" id="print-results-button" type="button" aria-describedby="print-results-help">Skriv ut hela frågesetet</button></div><p class="small muted" id="print-results-help">Knappen tar med alla frågor och svar. För att skriva ut bara den valda frågan, använd webbläsarens utskriftsmeny. Maskerade svar visas i båda fallen. Välj Spara som PDF i utskriftsdialogen.</p></div><aside class="panel joinaside"><span class="eyebrow">Samma kod för hela setet</span><h2>Skanna & svara</h2><canvas id="qr" aria-label="QR-kod till frågesetet" role="img"></canvas><p>Deltagarkod</p><div class="bigcode">${e(code.slice(0,3))} ${e(code.slice(3))}</div><p>${e(base.host+base.pathname)}</p><button class="btn primary" id="copy-link" type="button">Kopiera deltagarlänk</button><a class="btn" href="${e(joinUrl.href)}" target="_blank" rel="noopener">Öppna deltagarvyn ↗</a><p id="copy-feedback" class="small muted" role="status"></p><p>Deltagarna behåller samma länk genom hela frågesetet.</p></aside></div>`;
  const find=selector=>app.querySelector(selector),stage=find('#stage');
+ const chart=find('#live-chart');
+ let renderedChart='',renderedQuestionId;
  const designButton=document.createElement('button');designButton.id='set-design-button';designButton.type='button';designButton.className='btn';designButton.textContent='Utseende för setet';
  find('.set-host-controls .row').append(designButton);
  designButton.addEventListener('click',()=>editSetDesign({set:state.set,api,code,onSaved:design=>{revision++;state.set.design=design;draw();}}));
@@ -108,7 +112,19 @@ export async function liveQuestionSet({app,api,code,initial,settings,isStopped})
   find('#set-result-position').textContent=`Fråga ${q.position+1} av ${set.total}`;
   stage.querySelector('h1').textContent=q.title;
   find('#response-count').textContent=`${answers.length} svar`;
-  find('#live-chart').innerHTML=loading?'<div class="liveempty">Hämtar resultat…</div>':hidden?'<div class="liveempty">Resultatet är dolt.</div>':renderChart(q,answers);
+  const masked=!revealedQuestions.has(selectedId);
+  find('#hide-results').textContent=masked?'Visa resultat':'Dölj resultat';
+  find('#hide-results').setAttribute('aria-pressed',String(masked));
+  find('#hide-results').disabled=loading;
+  const chartKey=loading?'loading':`${q.id}:${q.view}:${masked}:${answers.length}`;
+  if(chartKey!==renderedChart){
+   const detailsOpen=renderedQuestionId===q.id&&chart.querySelector('.datadetails')?.open;
+   chart.innerHTML=loading?'<div class="liveempty">Hämtar resultat…</div>':renderChart(q,answers,{masked});
+   const details=chart.querySelector('.datadetails');
+   if(details&&detailsOpen)details.open=true;
+   renderedChart=chartKey;
+   renderedQuestionId=loading?undefined:q.id;
+  }
   find('#live-view').innerHTML=allowed[q.kind].map(view=>`<option value="${view}">${views[view]}</option>`).join('');
   find('#live-view').value=q.view;find('#live-view').disabled=busy||loading;
   find('#print-results-button').disabled=loading;
@@ -156,7 +172,10 @@ export async function liveQuestionSet({app,api,code,initial,settings,isStopped})
  find('#stage-advance-question').addEventListener('click',()=>change('set-advance',{position:state.set.current}));
  find('#pause').addEventListener('click',()=>change('update',{open:!state.set.open}));
  find('#live-view').addEventListener('change',event=>change('update',{questionId:selectedId,view:event.target.value}));
- find('#hide-results').addEventListener('click',event=>{hidden=!hidden;event.target.textContent=hidden?'Visa resultat':'Dölj resultat';event.target.setAttribute('aria-pressed',String(hidden));draw();});
+ find('#hide-results').addEventListener('click',()=>{
+  if(!revealedQuestions.delete(selectedId))revealedQuestions.add(selectedId);
+  draw();
+ });
  find('#fullscreen').addEventListener('click',async()=>{try{if(!stage.requestFullscreen)throw Error('Din webbläsare stöder inte helskärm här.');await stage.requestFullscreen();}catch(err){failure(err);}});
  stage.querySelector('.exit-fullscreen').addEventListener('click',async()=>{try{await document.exitFullscreen();}catch(err){failure(err);}});
  document.addEventListener('fullscreenchange',()=>{stage.querySelector('.exit-fullscreen').hidden=!document.fullscreenElement;});

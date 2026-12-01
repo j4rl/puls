@@ -115,10 +115,15 @@ try{
  await fast.page.locator('#send-answer').click();await fast.page.getByRole('heading',{name:'Tack för dina svar!'}).waitFor();
  const autoOptions=await owner.page.locator('#set-result-question option').evaluateAll(options=>options.map(option=>option.value));
  await owner.page.locator('#set-result-question').selectOption(autoOptions[1]);
+ await waitText(owner.page,'#live-chart','Resultatet är dolt.');
+ assert.ok(!(await owner.page.locator('#live-chart').textContent()).includes('Flera perspektiv'));
+ await owner.page.locator('#hide-results').click();
  await waitText(owner.page,'#live-chart','Flera perspektiv');
  assert.equal(await owner.page.locator('#live-chart b').count(),0,'Answer HTML is text.');
  const pdf=await owner.page.pdf({format:'A4'});assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
  await owner.page.locator('#set-result-question').selectOption(autoOptions[0]);
+ await waitText(owner.page,'#live-chart','Resultatet är dolt.');
+ await owner.page.locator('#hide-results').click();
  await waitText(owner.page,'#live-chart','Medelvärde');await waitText(owner.page,'#response-count','1 svar');
  await owner.page.locator('#set-design-button').click();
  await owner.page.locator('#set-design-dialog [data-reset-design]').click();

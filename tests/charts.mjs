@@ -30,4 +30,16 @@ assert.ok(renderChart({kind:'ranking',options:['A','B'],view:'bars'},[['A','B'],
 assert.ok(renderChart({kind:'matrix',options:{rows:['R1'],columns:['Nej','Ja']},view:'matrix'},[{'R1':'Ja'}]).includes('Ja'));
 assert.ok(renderChart({kind:'sentence',view:'cards'},['Snabba möten fungerar','Snabba möten hjälper','Långa möten tröttar']).includes('Återkommande teman'));
 assert.ok(renderChart(q,[]).includes('Inga svar ännu'));
+const cloud={kind:'word',view:'cloud'};
+const maskedCloud=renderChart(cloud,['hemligt','hemligt','annat'],{masked:true});
+assert.equal((maskedCloud.match(/class="masked-word"/g)||[]).length,2);
+assert.doesNotMatch(maskedCloud,/hemligt|annat|title=|datadetails/);
+assert.match(renderChart(cloud,['hemligt'],{masked:true,forPrint:true}),/hemligt/);
+assert.doesNotMatch(renderChart({kind:'sentence',view:'cards'},['hemlig mening'],{masked:true}),/hemlig mening/);
+assert.doesNotMatch(renderChart({kind:'card',view:'cards',options:[{title:'Kommentar'}]},[['hemligt']],{masked:true}),/hemligt/);
+assert.equal(
+ renderChart({kind:'choice',view:'pie',options:['A','B']},['A','A'],{masked:true}),
+ renderChart({kind:'choice',view:'pie',options:['A','B']},['B','B'],{masked:true}),
+ 'Masked quantitative views must disclose only the number of submitted answers.'
+);
 console.log('PASS: histogram boundaries, multi-select counts, Unicode grouping, HTML escaping, thermometer, pie and empty results.');

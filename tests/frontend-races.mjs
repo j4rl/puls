@@ -60,8 +60,37 @@ async function assertEventually(predicate,message){
  assert.ok(predicate(),message);
 }
 
+async function testScaleSubmission(inSet){
+ const context=await browser.newContext(),page=await context.newPage();
+ const scale={...question,id:1,position:0,kind:'scale',view:'bars',min:-2,max:2};
+ const set={title:'Testset',open:true,total:1};
+ let payload;
+ await page.route('**/api.php?*',async route=>{
+  const action=new URL(route.request().url()).searchParams.get('action');
+  if(action==='bootstrap')return route.fulfill(json({csrf:'test-token',baseUrl:base,maxAnswers:5000,user:null}));
+  if(action==='answer'){
+   payload=route.request().postDataJSON();
+   return route.fulfill(json({ok:true}));
+  }
+  if(action==='question')return route.fulfill(json(inSet
+   ?{set,question:payload?null:scale,complete:Boolean(payload)}
+   :{question:scale,answered:Boolean(payload)}));
+  throw Error(`Unexpected API action: ${action}`);
+ });
+ try{
+  await page.goto(`${base}?join=123456`);
+  await page.locator('[name=answer][value="0"]').check();
+  await page.locator('#send-answer').click();
+  await page.getByRole('heading',{name:inSet?'Tack för dina svar!':'Tack, din röst är med!'}).waitFor();
+  assert.equal(payload.value,0);
+  if(inSet)assert.equal(payload.questionId,scale.id);
+ }finally{await context.close();}
+}
+
 try{
  await testParticipant('post-first');
  await testParticipant('poll-first');
- console.log('PASS: blank numeric answers, stale participant polling after submission, and saved-answer recovery after a failed response.');
+ await testScaleSubmission(false);
+ await testScaleSubmission(true);
+ console.log('PASS: blank numeric answers, stale participant polling, saved-answer recovery, and scale submissions in both participant views.');
 }finally{await browser.close();}

@@ -59,6 +59,10 @@ async function completeTextResults(){
   assert.equal(await page.locator('#print-results').isVisible(),false);
   assert.equal(await page.locator('#live-chart .quote').count(),200,'The screen keeps its existing 200-answer limit.');
   const originalTitle=await page.title();
+  assert.match(await page.locator('#live-chart').textContent(),/Resultatet är dolt/);
+  assert.ok(!(await page.locator('#live-chart').textContent()).includes(values[204]));
+  await page.locator('#hide-results').click();
+  assert.equal(await page.locator('#live-chart .quote').first().textContent(),values[204]);
   await page.locator('#hide-results').click();
   await page.evaluate(()=>{window.printCalls=0;window.print=()=>{window.printCalls++;window.dispatchEvent(new Event('beforeprint'));};});
   await button.click();
@@ -128,7 +132,25 @@ async function completeWordCounts(){
  const {context,page,state}=await session(q,values);
  try{
   await page.goto(`${base}?live=${q.code}`);
+  await page.getByRole('button',{name:'Visa Live view',exact:true}).click();
   await page.locator('#print-results-button').waitFor();
+  const mask=page.locator('#live-chart .masked-word');
+  assert.equal(await mask.count(),80);
+  assert.equal(await mask.first().textContent(),'');
+  const maskedBox=await mask.first().boundingBox();
+  await page.locator('#hide-results').click();
+  const word=page.locator('#live-chart .cloud > span').first();
+  assert.equal(await word.textContent(),'ord001');
+  const revealedBox=await word.boundingBox();
+  assert.ok(Math.abs(maskedBox.x-revealedBox.x)<2,'The revealed word should stay in the same horizontal position.');
+  await page.setViewportSize({width:360,height:800});
+  const mobileWords=await page.locator('#live-chart .cloud > span').evaluateAll(words=>words.map(word=>({
+   size:parseFloat(getComputedStyle(word).fontSize),
+   right:word.getBoundingClientRect().right
+  })));
+  assert.ok(mobileWords.every(({size,right})=>size>=14&&right<=360),'Every visible word should fit and stay readable on mobile.');
+  await page.setViewportSize({width:1440,height:1000});
+  await page.locator('#hide-results').click();
   const originalTitle=await page.title();
   await page.evaluate(()=>window.dispatchEvent(new Event('beforeprint')));
   assert.equal(await page.locator('#print-results .cloud > span').count(),80);

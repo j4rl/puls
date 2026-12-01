@@ -202,7 +202,9 @@ try{
   await page.locator(`#saved-history a[href="?live=${code}"]`).click();
   await page.locator('#set-result-question').waitFor();
   const firstOption=await page.locator('#set-result-question option').first().getAttribute('value');
-  await page.locator('#set-result-question').selectOption(firstOption);await waitText(page,'#live-chart',expected);
+  await page.locator('#set-result-question').selectOption(firstOption);
+  await page.locator('#hide-results').click();
+  await waitText(page,'#live-chart',expected);
   await edit(page,setId);
  }
  await page.setViewportSize({width:390,height:844});

@@ -104,6 +104,7 @@ try{
   }else{
    await waitFor(()=>document.querySelectorAll('#live-chart .response-card').length===2);
    find('#show-live-view').click();
+   find('#hide-results').click();
    const cards=[...document.querySelectorAll('#live-chart .response-card')];
    equal(cards[0].querySelectorAll('dd')[2].textContent,'8','Newest card appears first');
    equal([...cards[1].querySelectorAll('dd')].map(node=>node.textContent),answer.map(String),'Each card retains all of its answers');
